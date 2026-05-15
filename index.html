@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام المشتريات </title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background: radial-gradient(circle at top left, #1e293b 0%, #14091e 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            color: #f8fafc;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1.5rem;
+        }
+
+        .glass-dark {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .active-tab {
+            background: rgba(79, 70, 229, 0.2) !important;
+            border: 1px solid rgba(99, 102, 241, 0.5) !important;
+            color: #818cf8 !important;
+        }
+
+        .custom-checkbox {
+            width: 20px;
+            height: 20px;
+            accent-color: #6366f1;
+            cursor: pointer;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        @media print {
+            body { background: white !important; color: black !important; padding: 0 !important; }
+            .no-print { display: none !important; }
+            .print-area { display: block !important; width: 100%; padding: 10px; font-family: 'Cairo', sans-serif; }
+            
+            .invoice-card { 
+                border: 1px solid #e2e8f0; 
+                border-radius: 8px; 
+                margin-bottom: 15px; 
+                padding: 12px; 
+                page-break-inside: avoid;
+                position: relative;
+                overflow: hidden;
+            }
+            .invoice-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                border-bottom: 2px solid #4f46e5;
+                padding-bottom: 8px;
+                margin-bottom: 10px;
+            }
+            .print-table { 
+                width: 100%; 
+                border-collapse: collapse; 
+                margin-top: 5px;
+            }
+            .print-table th { 
+                background-color: #f8fafc !important; 
+                color: #1e293b !important; 
+                border: 1px solid #e2e8f0;
+                padding: 6px;
+                font-weight: 700;
+                text-align: right;
+                font-size: 0.8rem;
+            }
+            .print-table td { 
+                border: 1px solid #e2e8f0; 
+                padding: 4px 8px; 
+                text-align: right;
+                font-size: 0.85rem;
+            }
+            .print-table tr:nth-child(even) { background-color: #f8fafc !important; }
+            
+            .summary-box {
+                margin-top: 8px;
+                display: flex;
+                justify-content: flex-end;
+                gap: 20px;
+                padding: 8px;
+                background: #f8fafc;
+                border-radius: 6px;
+            }
+            .summary-item { text-align: left; }
+            .summary-label { font-size: 0.7rem; color: #64748b; font-weight: bold; }
+            .summary-value { font-size: 1rem; font-weight: 800; color: #1e293b; }
+            
+            .watermark {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%) rotate(-45deg);
+                font-size: 3rem;
+                color: rgba(0,0,0,0.02);
+                pointer-events: none;
+                white-space: nowrap;
+                z-index: -1;
+            }
+            
+            .footer-note {
+                margin-top: 5px;
+                font-size: 0.65rem;
+                color: #94a3b8;
+                border-top: 1px dashed #e2e8f0;
+                padding-top: 5px;
+                display: flex;
+                justify-content: space-between;
+            }
+        }
+
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="printSection" class="hidden print-area text-slate-900"></div>
+
+    <div class="max-w-6xl mx-auto no-print">
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-12">
+            <div class="fade-in">
+                <h1 class="text-3xl font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">نظام المشتريات </h1>
+                <p class="text-slate-400 mt-1 font-medium text-sm">تخطيط، إدارة، وطباعة احترافية</p>
+            </div>
+            
+            <div class="flex gap-3 w-full md:w-auto">
+                <button onclick="preparePrint()" class="flex-1 md:flex-none bg-white/5 hover:bg-white/10 border border-white/10 px-6 py-3 rounded-2xl flex items-center justify-center gap-3 transition-all group">
+                    <div class="relative">
+                        <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        <span id="printCount" class="absolute -top-2 -right-2 bg-indigo-600 text-[10px] w-4 h-4 rounded-full flex items-center justify-center text-white font-bold shadow-lg">0</span>
+                    </div>
+                    <span class="font-bold text-sm">طباعة المحدد</span>
+                </button>
+                <button onclick="openAuth()" class="flex-1 md:flex-none bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-2xl font-bold shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    الإدارة
+                </button>
+            </div>
+        </header>
+
+        <div class="flex flex-col md:flex-row justify-between items-end mb-4 px-2 gap-4">
+            <div class="text-xs text-slate-500 font-black uppercase tracking-widest">قائمة الجداول المتوفرة:</div>
+            <div class="relative w-full md:w-64 group">
+                <input type="text" id="tableSearchInput" oninput="filterTables(this.value)" 
+                    placeholder="ابحث عن جدول..." 
+                    class="w-full bg-white/5 border border-white/10 rounded-xl py-2 px-10 text-sm text-slate-300 focus:outline-none focus:border-indigo-500/50 focus:bg-white/10 transition-all">
+                <svg class="w-4 h-4 absolute right-3 top-2.5 text-slate-500 group-focus-within:text-indigo-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+            </div>
+        </div>
+        
+        <div id="tabsContainer" class="flex overflow-x-auto gap-4 pb-6 mb-8 no-scrollbar">
+            <!-- Tabs dynamically injected here -->
+        </div>
+
+        <div id="mainDisplay" class="glass overflow-hidden fade-in shadow-2xl">
+            <div class="p-6 md:p-8 bg-white/5 border-b border-white/10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h2 id="tableNameHeader" class="text-2xl font-bold text-white tracking-tight">يرجى اختيار جدول...</h2>
+                    <p class="text-slate-400 text-sm mt-1">عرض تفاصيل الأصناف المشتراة والأسعار</p>
+                </div>
+                <div class="bg-indigo-500/10 border border-indigo-500/20 px-8 py-4 rounded-2xl">
+                    <span class="text-indigo-300 text-[10px] font-black uppercase block mb-1">إجمالي الجدول</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="grandTotal" class="text-3xl font-bold text-white">0.00</span>
+                        <span class="text-indigo-400 text-xs font-bold">ر.س</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-right border-collapse">
+                    <thead>
+                        <tr class="bg-white/5 text-slate-500 text-[10px] font-black uppercase tracking-[0.2em]">
+                            <th class="px-8 py-5 border-b border-white/5">اسم الصنف المشتري</th>
+                            <th class="px-8 py-5 border-b border-white/5 text-center">السعر (ر.س)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="itemsList" class="divide-y divide-white/5">
+                        <!-- Items injected here -->
+                    </tbody>
+                </table>
+                <div id="emptyState" class="py-24 text-center text-slate-600 hidden">
+                    <svg class="w-16 h-16 mx-auto mb-4 opacity-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+                    <p class="font-bold">لا توجد بيانات مسجلة</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="authModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md hidden z-[100] flex items-center justify-center p-6">
+        <div class="glass max-w-md w-full p-10 text-center shadow-2xl border-indigo-500/20">
+            <div class="w-20 h-20 bg-indigo-500/10 text-indigo-500 rounded-3xl flex items-center justify-center mx-auto mb-8">
+                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            </div>
+            <h3 class="text-2xl font-bold mb-2">دخول الإدارة</h3>
+            <p class="text-slate-500 mb-8 text-sm">أدخل الرمز السري للوصول للوحة التعديل</p>
+            <input type="password" id="adminPass" class="w-full bg-slate-900 border border-white/10 rounded-2xl p-5 text-center text-3xl tracking-[0.5em] mb-8 focus:border-indigo-500 outline-none transition-all text-white">
+            <div class="flex gap-4">
+                <button onclick="verifyAuth()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-4 rounded-2xl font-bold transition-all shadow-lg shadow-indigo-600/20">دخول</button>
+                <button onclick="closeAuth()" class="flex-1 bg-white/5 hover:bg-white/10 py-4 rounded-2xl transition-all font-bold text-slate-400">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="adminPanel" class="fixed inset-0 bg-slate-950 hidden z-[110] overflow-y-auto no-print">
+        <div class="max-w-7xl mx-auto p-4 md:p-8">
+            <div class="flex justify-between items-center mb-12 border-b border-white/5 pb-8">
+                <div>
+                    <h2 class="text-3xl font-bold text-white">لوحة التحكم</h2>
+                    <p class="text-slate-500 font-medium">إدارة القوائم، الجداول، والأسعار</p>
+                </div>
+                <button onclick="exitAdmin()" class="bg-red-500/10 text-red-500 border border-red-500/20 px-8 py-3 rounded-2xl hover:bg-red-500/20 transition-all font-bold">إغلاق الجلسة</button>
+            </div>
+
+            <div class="grid lg:grid-cols-12 gap-10">
+                <div class="lg:col-span-4 space-y-8">
+                    <div class="glass p-8">
+                        <h4 class="font-bold text-indigo-400 mb-6 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            إنشاء جدول جديد
+                        </h4>
+                        <div class="flex gap-2">
+                            <input type="text" id="tableNameInput" placeholder="اسم الجدول..." class="flex-1 bg-slate-900 border border-white/10 p-4 rounded-xl text-sm focus:border-indigo-500 outline-none text-white">
+                            <button onclick="createNewTable()" class="bg-indigo-600 px-6 rounded-xl hover:bg-indigo-500 transition-all text-white font-bold text-xl">+</button>
+                        </div>
+                    </div>
+                    
+                    <div class="glass p-8 max-h-[600px] overflow-y-auto no-scrollbar space-y-4">
+                        <h4 class="font-black text-slate-500 text-[10px] uppercase tracking-widest mb-2">الأرشيف الحالي</h4>
+                        <div id="adminTablesList" class="space-y-3">
+                            <!-- Injected -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8">
+                    <div id="editorWorkspace" class="hidden glass p-8 md:p-12 h-full">
+                        <div class="flex justify-between items-center mb-10">
+                            <div>
+                                <h3 class="text-2xl font-bold text-indigo-300">تعديل العناصر: <span id="editingTableName" class="text-white"></span></h3>
+                                <span class="text-[10px] font-mono text-slate-600" id="editingId"></span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mb-10 bg-white/5 p-8 rounded-3xl border border-white/5">
+                            <div class="md:col-span-7">
+                                <label class="block text-[10px] font-black text-slate-500 mb-2 uppercase tracking-widest">وصف الصنف</label>
+                                <input type="text" id="itemNameInput" class="w-full bg-slate-900 border border-white/10 p-4 rounded-xl focus:border-indigo-500 outline-none text-white font-bold">
+                            </div>
+                            <div class="md:col-span-3">
+                                <label class="block text-[10px] font-black text-slate-500 mb-2 uppercase tracking-widest">السعر النهائي</label>
+                                <input type="number" id="itemPriceInput" class="w-full bg-slate-900 border border-white/10 p-4 rounded-xl focus:border-indigo-500 outline-none text-white font-bold">
+                            </div>
+                            <div class="md:col-span-2 flex items-end">
+                                <button onclick="addNewItem()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-4 rounded-xl font-bold text-white transition-all shadow-lg shadow-emerald-900/20">تثبيت</button>
+                            </div>
+                        </div>
+
+                        <div class="rounded-2xl border border-white/5 overflow-hidden">
+                            <table class="w-full text-right">
+                                <thead class="bg-white/5 text-[10px] text-slate-500 font-black uppercase">
+                                    <tr>
+                                        <th class="p-5">الصنف</th>
+                                        <th class="p-5 text-center">السعر</th>
+                                        <th class="p-5 text-left">الإجراء</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adminItemsList" class="divide-y divide-white/5 text-sm">
+                                    <!-- Injected -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div id="editorPlaceholder" class="glass h-full flex flex-col items-center justify-center text-slate-700 p-20 text-center">
+                        <svg class="w-24 h-24 mb-6 opacity-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        <p class="text-xl font-bold">اختر جدولاً لبدء الإدارة</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Alert -->
+    <div id="customToast" class="fixed bottom-12 left-1/2 -translate-x-1/2 glass-dark px-10 py-4 rounded-full text-white shadow-3xl z-[200] hidden flex items-center gap-3 border border-indigo-500/30 font-bold">
+        <span class="text-indigo-400">●</span>
+        <span id="toastMsg"></span>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://djfzronbwcfbubtcwtvf.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_bjl2iowszuE7i0e6i0WPGA_-nWFMjhY';
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let tables = [];
+        let activeTableId = null;
+        let activeItems = [];
+        let printQueue = new Set();
+        let searchTerm = "";
+
+        async function init() {
+            await loadTables();
+            if (tables.length > 0) {
+                switchTable(tables[0].id, tables[0].name);
+            }
+        }
+
+        async function loadTables() {
+            const { data, error } = await supabaseClient.from('tables_list').select('*').order('created_at', { ascending: false });
+            if (error) return showToast("خطأ في الاتصال بقاعدة البيانات");
+            tables = data;
+            renderTabs();
+            renderAdminTables();
+        }
+
+        async function loadItems(tableId) {
+            const { data, error } = await supabaseClient.from('table_items').select('*').eq('table_id', tableId).order('created_at', { ascending: true });
+            if (error) return;
+            activeItems = data;
+            renderMainTable();
+            if (!document.getElementById('adminPanel').classList.contains('hidden')) {
+                renderAdminItems();
+            }
+        }
+
+        function openAuth() {
+            document.getElementById('authModal').classList.remove('hidden');
+            document.getElementById('adminPass').focus();
+        }
+
+        function closeAuth() {
+            document.getElementById('authModal').classList.add('hidden');
+            document.getElementById('adminPass').value = '';
+        }
+
+        function verifyAuth() {
+            const pass = document.getElementById('adminPass').value;
+            // تم تحديث الرمز السري بناءً على طلب المستخدم
+            if (pass === '123321') {
+                closeAuth();
+                document.getElementById('adminPanel').classList.remove('hidden');
+                loadTables();
+            } else {
+                showToast("الرمز السري غير صحيح");
+            }
+        }
+
+        function exitAdmin() {
+            document.getElementById('adminPanel').classList.add('hidden');
+            loadTables();
+        }
+
+        function renderTabs() {
+            const container = document.getElementById('tabsContainer');
+            const filteredTables = tables.filter(t => t.name.toLowerCase().includes(searchTerm.toLowerCase()));
+            
+            if (filteredTables.length === 0) {
+                container.innerHTML = `<div class="text-slate-600 text-sm py-4 px-2">لا توجد جداول بهذا الاسم...</div>`;
+                return;
+            }
+
+            container.innerHTML = filteredTables.map(t => `
+                <div class="flex flex-col gap-2 shrink-0 fade-in">
+                    <button onclick="switchTable('${t.id}', '${t.name}')" 
+                            id="tab-${t.id}"
+                            class="glass px-10 py-5 rounded-2xl font-bold text-slate-400 hover:text-white transition-all border border-white/5 hover:border-indigo-500/30 whitespace-nowrap min-w-[180px] ${activeTableId === t.id ? 'active-tab' : ''}">
+                        ${t.name}
+                    </button>
+                    <label class="flex items-center justify-between px-4 py-3 bg-white/5 rounded-xl border border-white/5 cursor-pointer hover:bg-white/10 transition-colors">
+                        <span class="text-[10px] text-slate-500 font-black uppercase">طباعة</span>
+                        <input type="checkbox" class="custom-checkbox" onchange="togglePrintSelection('${t.id}', this.checked)" ${printQueue.has(t.id) ? 'checked' : ''}>
+                    </label>
+                </div>
+            `).join('');
+            updatePrintBadge();
+        }
+
+        function filterTables(query) {
+            searchTerm = query;
+            renderTabs();
+        }
+
+        function switchTable(id, name) {
+            activeTableId = id;
+            document.getElementById('tableNameHeader').innerText = id ? name : "يرجى اختيار جدول...";
+            document.querySelectorAll('#tabsContainer button').forEach(b => b.classList.remove('active-tab'));
+            const activeBtn = document.getElementById(`tab-${id}`);
+            if (activeBtn) activeBtn.classList.add('active-tab');
+            loadItems(id);
+        }
+
+        function renderMainTable() {
+            const tbody = document.getElementById('itemsList');
+            const totalEl = document.getElementById('grandTotal');
+            let total = 0;
+
+            if (activeItems.length === 0) {
+                tbody.innerHTML = '';
+                document.getElementById('emptyState').classList.remove('hidden');
+                totalEl.innerText = "0.00";
+                return;
+            }
+
+            document.getElementById('emptyState').classList.add('hidden');
+            tbody.innerHTML = activeItems.map(item => {
+                total += parseFloat(item.price);
+                return `
+                    <tr class="hover:bg-white/5 transition-colors group">
+                        <td class="px-8 py-6 text-slate-200 font-bold text-lg">${item.name}</td>
+                        <td class="px-8 py-6 text-center text-indigo-400 font-black text-2xl group-hover:bg-indigo-500/5">${parseFloat(item.price).toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                    </tr>
+                `;
+            }).join('');
+            totalEl.innerText = total.toLocaleString(undefined, {minimumFractionDigits: 2});
+        }
+
+        function togglePrintSelection(id, checked) {
+            if (checked) printQueue.add(id);
+            else printQueue.delete(id);
+            updatePrintBadge();
+        }
+
+        function updatePrintBadge() {
+            const badge = document.getElementById('printCount');
+            if (badge) badge.innerText = printQueue.size;
+        }
+
+        async function preparePrint() {
+            if (printQueue.size === 0) return showToast("يرجى اختيار جدول واحد على الأقل للطباعة");
+
+            const printSection = document.getElementById('printSection');
+            printSection.innerHTML = '<div class="flex flex-col items-center justify-center p-20"><div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mb-4"></div><p>جاري استخراج البيانات وتحضير الفاتورة...</p></div>';
+            
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('ar-SA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            const timeStr = now.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+
+            let printHTML = `
+                <div class="p-2">
+                    <div class="flex justify-between items-start mb-4 border-b-2 border-slate-100 pb-4">
+                        <div>
+                            <h1 style="font-size: 1.4rem; font-weight: 800; color: #4f46e5; margin: 0;">نظام المشتريات </h1>
+                            <p style="color: #64748b; font-weight: 600; font-size: 0.8rem; margin: 0;">تقرير مشتريات رسمي ومفصل</p>
+                        </div>
+                        <div style="text-align: left;">
+                            <div style="font-weight: bold; font-size: 0.8rem;">التاريخ: ${dateStr}</div>
+                            <div style="font-weight: bold; font-size: 0.8rem; color: #64748b;">الوقت: ${timeStr}</div>
+                        </div>
+                    </div>
+            `;
+
+            let overallTotal = 0;
+            let totalItemsCount = 0;
+
+            for (const tableId of printQueue) {
+                const table = tables.find(t => t.id === tableId);
+                const { data: items } = await supabaseClient.from('table_items').select('*').eq('table_id', tableId).order('created_at', { ascending: true });
+                
+                if (items && items.length > 0) {
+                    let tableTotal = 0;
+                    totalItemsCount += items.length;
+                    
+                    printHTML += `
+                        <div class="invoice-card">
+                            <div class="watermark">مشتريات</div>
+                            <div class="invoice-header">
+                                <span style="font-size: 1rem; font-weight: 800;">الجدول: ${table.name}</span>
+                                <span style="font-size: 0.7rem; background: #e0e7ff; padding: 2px 8px; border-radius: 10px; font-weight: bold;">الأصناف: ${items.length}</span>
+                            </div>
+                            
+                            <table class="print-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 30px; text-align: center;">#</th>
+                                        <th>بيان الصنف المشتري</th>
+                                        <th style="width: 120px; text-align: center;">السعر (ر.س)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${items.map((item, index) => {
+                                        tableTotal += parseFloat(item.price);
+                                        overallTotal += parseFloat(item.price);
+                                        return `
+                                            <tr>
+                                                <td style="text-align: center; color: #94a3b8; font-family: monospace; font-size: 0.75rem;">${index + 1}</td>
+                                                <td style="font-weight: 600;">${item.name}</td>
+                                                <td style="text-align: center; font-weight: 800; color: #4f46e5;">${parseFloat(item.price).toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                                            </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                            
+                            <div class="summary-box">
+                                <div class="summary-item">
+                                    <div class="summary-label">إجمالي الجدول</div>
+                                    <div class="summary-value">${tableTotal.toLocaleString(undefined, {minimumFractionDigits: 2})} ر.س</div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+
+            printHTML += `
+                    <div style="margin-top: 20px; padding: 15px; border: 1px solid #4f46e5; border-radius: 8px; background: #f5f3ff;">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h3 style="margin: 0; color: #4f46e5; font-size: 1.1rem;">ملخص التقرير النهائي</h3>
+                                <p style="margin: 2px 0 0; color: #6d6d8d; font-size: 0.75rem;">إجمالي كافة الجداول المختارة</p>
+                            </div>
+                            <div style="text-align: left;">
+                                <div style="font-size: 0.75rem; font-weight: bold; color: #6d6d8d;">الأصناف: ${totalItemsCount}</div>
+                                <div style="font-size: 1.6rem; font-weight: 900; color: #1e293b;">${overallTotal.toLocaleString(undefined, {minimumFractionDigits: 2})} <span style="font-size: 0.8rem;">ر.س</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 30px; display: flex; justify-content: space-between; padding: 0 40px;">
+                        <div style="text-align: center; width: 150px;">
+                            <div style="border-top: 1px solid #000; padding-top: 5px; font-weight: bold; font-size: 0.8rem;">توقيع المسؤول</div>
+                        </div>
+                        <div style="text-align: center; width: 150px;">
+                            <div style="border-top: 1px solid #000; padding-top: 5px; font-weight: bold; font-size: 0.8rem;">ختم الإدارة</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            printSection.innerHTML = printHTML;
+            
+            setTimeout(() => {
+                window.print();
+            }, 500);
+        }
+
+        async function createNewTable() {
+            const name = document.getElementById('tableNameInput').value.trim();
+            if (!name) return;
+            const { error } = await supabaseClient.from('tables_list').insert([{ name }]);
+            if (!error) {
+                document.getElementById('tableNameInput').value = "";
+                await loadTables();
+                showToast("تم إنشاء الجدول بنجاح");
+            }
+        }
+
+        async function deleteTable(id) {
+            if (!confirm("حذر: سيتم حذف الجدول وكافة العناصر بداخله نهائياً!")) return;
+            await supabaseClient.from('tables_list').delete().eq('id', id);
+            if (activeTableId === id) {
+                activeTableId = null;
+                document.getElementById('editorWorkspace').classList.add('hidden');
+                document.getElementById('editorPlaceholder').classList.remove('hidden');
+            }
+            loadTables();
+            showToast("تم حذف الجدول");
+        }
+
+        function renderAdminTables() {
+            const container = document.getElementById('adminTablesList');
+            container.innerHTML = tables.map(t => `
+                <div class="flex items-center justify-between bg-white/5 p-4 rounded-2xl border border-white/5 hover:border-indigo-500/40 transition-all group">
+                    <span class="text-sm font-bold text-slate-300 truncate pl-2">${t.name}</span>
+                    <div class="flex gap-1">
+                        <button onclick="editTableContent('${t.id}', '${t.name}')" class="p-2 text-indigo-400 hover:bg-indigo-500/20 rounded-xl transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        </button>
+                        <button onclick="deleteTable('${t.id}')" class="p-2 text-red-500 hover:bg-red-500/20 rounded-xl transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function editTableContent(id, name) {
+            activeTableId = id;
+            document.getElementById('editingTableName').innerText = name;
+            document.getElementById('editingId').innerText = `ID: ${id.substring(0,12)}...`;
+            document.getElementById('editorWorkspace').classList.remove('hidden');
+            document.getElementById('editorPlaceholder').classList.add('hidden');
+            loadItems(id);
+        }
+
+        async function addNewItem() {
+            const name = document.getElementById('itemNameInput').value.trim();
+            const price = document.getElementById('itemPriceInput').value;
+            if (!name || !price || !activeTableId) return showToast("أكمل البيانات أولاً");
+
+            const { error } = await supabaseClient.from('table_items').insert([{
+                table_id: activeTableId,
+                name: name,
+                price: parseFloat(price)
+            }]);
+            
+            if (!error) {
+                document.getElementById('itemNameInput').value = "";
+                document.getElementById('itemPriceInput').value = "";
+                await loadItems(activeTableId);
+                showToast("تم تثبيت العنصر");
+            }
+        }
+
+        async function deleteItem(id) {
+            const { error } = await supabaseClient.from('table_items').delete().eq('id', id);
+            if (!error) {
+                loadItems(activeTableId);
+                showToast("تم الحذف");
+            }
+        }
+
+        function renderAdminItems() {
+            const tbody = document.getElementById('adminItemsList');
+            tbody.innerHTML = activeItems.map(item => `
+                <tr class="hover:bg-white/5 transition-colors border-b border-white/5">
+                    <td class="p-5 font-bold text-slate-300 text-lg">${item.name}</td>
+                    <td class="p-5 text-center font-black text-indigo-400 text-xl">${parseFloat(item.price).toFixed(2)}</td>
+                    <td class="p-5 text-left">
+                        <button onclick="deleteItem('${item.id}')" class="text-red-500 hover:bg-red-500/20 p-3 rounded-xl transition-all">
+                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('customToast');
+            document.getElementById('toastMsg').innerText = msg;
+            t.classList.remove('hidden');
+            t.classList.add('fade-in');
+            setTimeout(() => t.classList.add('hidden'), 3000);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
